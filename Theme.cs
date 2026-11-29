@@ -31,7 +31,27 @@ namespace LiveMusic
 
         public static Font F(float size, FontStyle style)
         {
-            return new Font("Microsoft YaHei UI", size, style);
+            return new Font(L.FontFamily, size, style);
+        }
+
+        // 语言切换后重建字体（字体族跟着语言走）
+        public static void RefreshFonts(Control root)
+        {
+            if (root == null) return;
+            foreach (Control c in root.Controls)
+            {
+                Font f = c.Font;
+                if (f != null) c.Font = new Font(L.FontFamily, f.Size, f.Style);
+                if (c is Label)
+                {
+                    foreach (Control k in c.Controls)
+                    {
+                        Font kf = k.Font;
+                        if (kf != null) k.Font = new Font(L.FontFamily, kf.Size, kf.Style);
+                    }
+                }
+                RefreshFonts(c);
+            }
         }
     }
 
@@ -199,10 +219,21 @@ namespace LiveMusic
     internal class Segmented : Control
     {
         public string[] Items = new string[0];
+        public string[] Keys = new string[0];
         public int Index = 0;
         public event EventHandler Changed;
 
         private int hoverIdx = -1;
+
+        // 按 Keys 重新翻译（语言切换后调用）
+        public void Relocalize()
+        {
+            if (Keys.Length == 0) return;
+            string[] it = new string[Keys.Length];
+            for (int i = 0; i < Keys.Length; i++) it[i] = L.T(Keys[i]);
+            Items = it;
+            Invalidate();
+        }
 
         public Segmented()
         {
@@ -279,10 +310,20 @@ namespace LiveMusic
     internal class Dropdown : Control
     {
         public string[] Items = new string[0];
+        public string[] Keys = new string[0];
         public int Index = -1;
         public event EventHandler Changed;
 
         private bool hover;
+
+        public void Relocalize()
+        {
+            if (Keys.Length == 0) return;
+            string[] it = new string[Keys.Length];
+            for (int i = 0; i < Keys.Length; i++) it[i] = L.T(Keys[i]);
+            Items = it;
+            Invalidate();
+        }
 
         public Dropdown()
         {
@@ -293,6 +334,26 @@ namespace LiveMusic
         }
 
         public string Value
+        {
+            get
+            {
+                if (Keys.Length > 0)
+                    return (Index >= 0 && Index < Keys.Length) ? Keys[Index] : "";
+                return (Index >= 0 && Index < Items.Length) ? Items[Index] : "";
+            }
+            set
+            {
+                string v = value == null ? "" : value;
+                int found = -1;
+                for (int i = 0; i < Keys.Length; i++) if (Keys[i] == v) { found = i; break; }
+                if (found < 0)
+                    for (int i = 0; i < Items.Length; i++) if (Items[i] == v) { found = i; break; }
+                if (found >= 0) Index = found;
+            }
+        }
+
+        // 显示用文本（已按当前语言翻译）
+        public string Display
         {
             get { return (Index >= 0 && Index < Items.Length) ? Items[Index] : ""; }
         }
@@ -317,7 +378,7 @@ namespace LiveMusic
             Gfx.Stroke(g, r, 9, Enabled && hover ? T.BorderHi : T.Border);
 
             Rectangle txt = new Rectangle(12, 0, Width - 42, Height);
-            TextRenderer.DrawText(g, Value, Font, txt, Enabled ? T.Text : T.Dim,
+            TextRenderer.DrawText(g, Display, Font, txt, Enabled ? T.Text : T.Dim,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
             int cx = Width - 22;
@@ -376,7 +437,7 @@ namespace LiveMusic
                     if (Changed != null) Changed(this, EventArgs.Empty);
                 }
             };
-            lb.KeyDown += delegate(object s, KeyEventArgs ke) { if (ke.KeyCode == Keys.Escape) f.Close(); };
+            lb.KeyDown += delegate(object s, KeyEventArgs ke) { if (ke.KeyCode == System.Windows.Forms.Keys.Escape) f.Close(); };
 
             f.Controls.Add(lb);
             f.Deactivate += delegate { f.Close(); };
